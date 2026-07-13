@@ -22,7 +22,12 @@ from dotenv import load_dotenv
 
 from adw_modules.agent import execute_template
 from adw_modules.data_types import AgentTemplateRequest, GitHubIssue
-from adw_modules.github import extract_repo_path, fetch_issue, get_repo_url, make_issue_comment
+from adw_modules.github import (
+    extract_repo_path,
+    fetch_issue,
+    get_repo_url,
+    make_issue_comment,
+)
 from adw_modules.r2_uploader import R2Uploader
 from adw_modules.state import ADWState
 from adw_modules.utils import check_env_vars, get_safe_subprocess_env, setup_logger
@@ -123,7 +128,11 @@ def take_screenshot(repo_root: Path, url: str, output: Path, logger) -> bool:
         message = str(first_error).lower()
         missing_browser = any(
             marker in message
-            for marker in ("executable doesn't exist", "browser executable", "install chromium")
+            for marker in (
+                "executable doesn't exist",
+                "browser executable",
+                "install chromium",
+            )
         )
         if not missing_browser:
             logger.warning("Screenshot failed: %s", truncate_error(first_error))
@@ -135,7 +144,9 @@ def take_screenshot(repo_root: Path, url: str, output: Path, logger) -> bool:
                 timeout=300,
                 env=get_safe_subprocess_env(),
             )
-            run_checked(command, cwd=repo_root, timeout=120, env=get_safe_subprocess_env())
+            run_checked(
+                command, cwd=repo_root, timeout=120, env=get_safe_subprocess_env()
+            )
             return output.exists()
         except Exception as retry_error:
             logger.warning("Screenshot retry failed: %s", truncate_error(retry_error))
@@ -201,9 +212,20 @@ def main() -> None:
         scaffold_env.update({"CI": "1", "NEXT_TELEMETRY_DISABLED": "1"})
         run_checked(
             [
-                "npx", "--yes", "create-next-app@latest", app_rel,
-                "--typescript", "--eslint", "--tailwind", "--app", "--src-dir",
-                "--import-alias", "@/*", "--use-npm", "--turbopack", "--yes",
+                "npx",
+                "--yes",
+                "create-next-app@latest",
+                app_rel,
+                "--typescript",
+                "--eslint",
+                "--tailwind",
+                "--app",
+                "--src-dir",
+                "--import-alias",
+                "@/*",
+                "--use-npm",
+                "--turbopack",
+                "--yes",
             ],
             cwd=repo_root,
             timeout=900,
@@ -233,7 +255,9 @@ def main() -> None:
                 customization_error = error
 
             if customization_error is not None:
-                logger.warning("Customization failed: %s", truncate_error(customization_error))
+                logger.warning(
+                    "Customization failed: %s", truncate_error(customization_error)
+                )
                 run_checked(["git", "checkout", "--", app_rel], cwd=repo_root)
                 run_checked(["git", "clean", "-fd", "--", app_rel], cwd=repo_root)
                 comment("⚠️ Customization failed; continuing with the vanilla scaffold.")
@@ -244,7 +268,9 @@ def main() -> None:
         run_checked(["git", "add", "--", app_rel], cwd=repo_root)
         run_checked(
             [
-                "git", "commit", "-m",
+                "git",
+                "commit",
+                "-m",
                 f"Add one-shot app {slug} from issue #{issue_number} (adw {adw_id})",
             ],
             cwd=repo_root,
@@ -263,7 +289,16 @@ def main() -> None:
         dev_log = open(log_dir / "dev_server.log", "a", encoding="utf-8")
         try:
             process = subprocess.Popen(
-                ["npm", "run", "dev", "--", "--port", str(port), "--hostname", "127.0.0.1"],
+                [
+                    "npm",
+                    "run",
+                    "dev",
+                    "--",
+                    "--port",
+                    str(port),
+                    "--hostname",
+                    "127.0.0.1",
+                ],
                 cwd=app_dir,
                 env=get_safe_subprocess_env(),
                 stdin=subprocess.DEVNULL,
@@ -302,7 +337,9 @@ def main() -> None:
             else:
                 comment("⚠️ App verified, but the screenshot could not be captured.")
 
-            screenshot_line = f"\n\n![{slug}]({screenshot_url})" if screenshot_url else ""
+            screenshot_line = (
+                f"\n\n![{slug}]({screenshot_url})" if screenshot_url else ""
+            )
             comment(
                 f"🎉 One-shot complete\n\n"
                 f"- App: `{app_rel}`\n"
