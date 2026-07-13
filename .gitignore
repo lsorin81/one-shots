@@ -1,0 +1,7 @@
+.env
+agents/
+trees/
+logs/
+node_modules/
+apps/*/.next/
+__pycache__/
