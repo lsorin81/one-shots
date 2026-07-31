@@ -35,6 +35,18 @@ TEST_COMMAND_TIMEOUT: 5 minutes
 - Test execution order is important - dependencies should be validated first
 - All file paths are relative to the project root
 - Always run `pwd` and `cd` before each test to ensure you're operating in the correct directory for the given test
+- IMPORTANT: If no application exists in this repo (no `package.json`, no app directory — i.e. this is the base template harness before an app has been scaffolded), do NOT return an empty array. Return exactly one passing sentinel result so automated callers can distinguish "nothing to test" from "test run produced no output":
+
+```json
+[
+  {
+    "test_name": "no_app_detected",
+    "passed": true,
+    "execution_command": "ls package.json app",
+    "test_purpose": "Sentinel: no application is scaffolded in this repo, so the test suite does not apply"
+  }
+]
+```
 
 ## Test Execution Sequence
 

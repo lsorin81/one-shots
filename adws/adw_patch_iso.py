@@ -357,7 +357,7 @@ def main():
         )
         sys.exit(1)
 
-    state.update(patch_file=patch_file)
+    state.update(patch_file=patch_file, plan_file=patch_file)
     state.save("adw_patch_iso")
     logger.info(f"Patch plan created: {patch_file}")
     make_issue_comment(

@@ -179,7 +179,6 @@ async def github_webhook(request: Request):
 
         workflow = None
         provided_adw_id = None
-        model_set = None
         trigger_reason = ""
         content_to_check = ""
 
@@ -200,7 +199,6 @@ async def github_webhook(request: Request):
                 if extraction_result.has_workflow:
                     workflow = extraction_result.workflow_command
                     provided_adw_id = extraction_result.adw_id
-                    model_set = extraction_result.model_set
                     trigger_reason = f"New issue with {workflow} workflow"
 
         # Check if this is an issue comment
@@ -223,7 +221,6 @@ async def github_webhook(request: Request):
                 if extraction_result.has_workflow:
                     workflow = extraction_result.workflow_command
                     provided_adw_id = extraction_result.adw_id
-                    model_set = extraction_result.model_set
                     trigger_reason = f"Comment with {workflow} workflow"
 
         # Check if this is a project board task moved to "In progress".
@@ -278,17 +275,14 @@ async def github_webhook(request: Request):
                         content_to_check = issue_body
                         if is_bootstrap:
                             workflow = BOOTSTRAP_WORKFLOW
-                            model_set = "base"
                         elif "adw_" in issue_body.lower():
                             temp_id = make_adw_id()
                             extraction_result = extract_adw_info(issue_body, temp_id)
                             if extraction_result.has_workflow:
                                 workflow = extraction_result.workflow_command
                                 provided_adw_id = extraction_result.adw_id
-                                model_set = extraction_result.model_set
                         if not workflow and not is_bootstrap:
                             workflow = PROJECT_BOARD_WORKFLOW
-                            model_set = "base"
                         trigger_reason = (
                             f'Task moved "{from_column}" -> "{to_column}" '
                             f"on project board (issue #{issue_number})"
@@ -333,23 +327,20 @@ async def github_webhook(request: Request):
                 # Try to load existing state first
                 state = ADWState.load(provided_adw_id)
                 if state:
-                    # Update issue_number and model_set if state exists
-                    state.update(issue_number=str(issue_number), model_set=model_set)
+                    # Update issue_number if state exists
+                    state.update(issue_number=str(issue_number))
                 else:
                     # Only create new state if it doesn't exist
                     state = ADWState(provided_adw_id)
                     state.update(
                         adw_id=provided_adw_id,
                         issue_number=str(issue_number),
-                        model_set=model_set,
                     )
                 state.save("webhook_trigger")
             else:
                 # Create new state for newly generated ADW ID
                 state = ADWState(adw_id)
-                state.update(
-                    adw_id=adw_id, issue_number=str(issue_number), model_set=model_set
-                )
+                state.update(adw_id=adw_id, issue_number=str(issue_number))
                 state.save("webhook_trigger")
 
             # Set up logger
@@ -367,7 +358,6 @@ async def github_webhook(request: Request):
                     f"🤖 ADW Webhook: Detected `{workflow}` workflow request\n\n"
                     f"Starting workflow with ID: `{adw_id}`\n"
                     f"Workflow: `{workflow}` 🏗️\n"
-                    f"Model Set: `{model_set}` ⚙️\n"
                     f"Reason: {trigger_reason}\n\n"
                     f"Logs will be available at: `agents/{adw_id}/{workflow}/`",
                 )

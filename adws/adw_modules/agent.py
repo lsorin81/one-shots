@@ -15,7 +15,6 @@ from .data_types import (
     AgentTemplateRequest,
     ClaudeCodeResultMessage,
     SlashCommand,
-    ModelSet,
     RetryCode,
 )
 
@@ -26,62 +25,43 @@ load_dotenv()
 CLAUDE_PATH = os.getenv("CLAUDE_CODE_PATH", "claude")
 
 # Model selection mapping for slash commands
-# Maps each command to its model configuration for base and heavy model sets
-SLASH_COMMAND_MODEL_MAP: Final[Dict[SlashCommand, Dict[ModelSet, str]]] = {
-    "/classify_issue": {"base": "opus", "heavy": "opus"},
-    "/classify_adw": {"base": "opus", "heavy": "opus"},
-    "/generate_branch_name": {"base": "opus", "heavy": "opus"},
-    "/implement": {"base": "opus", "heavy": "opus"},
-    "/test": {"base": "opus", "heavy": "opus"},
-    "/resolve_failed_test": {"base": "opus", "heavy": "opus"},
-    "/test_e2e": {"base": "opus", "heavy": "opus"},
-    "/resolve_failed_e2e_test": {"base": "opus", "heavy": "opus"},
-    "/review": {"base": "opus", "heavy": "opus"},
-    "/document": {"base": "opus", "heavy": "opus"},
-    "/commit": {"base": "opus", "heavy": "opus"},
-    "/pull_request": {"base": "opus", "heavy": "opus"},
-    "/chore": {"base": "opus", "heavy": "opus"},
-    "/bug": {"base": "opus", "heavy": "opus"},
-    "/feature": {"base": "opus", "heavy": "opus"},
-    "/patch": {"base": "opus", "heavy": "opus"},
-    "/install_worktree": {"base": "opus", "heavy": "opus"},
-    "/track_agentic_kpis": {"base": "opus", "heavy": "opus"},
-    "/scaffold_app": {"base": "opus", "heavy": "opus"},
+# Maps each command to the single model it runs with
+SLASH_COMMAND_MODEL_MAP: Final[Dict[SlashCommand, str]] = {
+    "/classify_issue": "sonnet",
+    "/classify_adw": "sonnet",
+    "/generate_branch_name": "sonnet",
+    "/implement": "sonnet",
+    "/test": "sonnet",
+    "/resolve_failed_test": "fable",
+    "/test_e2e": "sonnet",
+    "/resolve_failed_e2e_test": "fable",
+    "/review": "fable",
+    "/document": "sonnet",
+    "/commit": "sonnet",
+    "/pull_request": "sonnet",
+    "/chore": "fable",
+    "/bug": "fable",
+    "/feature": "fable",
+    "/patch": "fable",
+    "/install_worktree": "sonnet",
+    "/track_agentic_kpis": "sonnet",
+    "/scaffold_app": "fable",
 }
 
 
 def get_model_for_slash_command(
-    request: AgentTemplateRequest, default: str = "opus"
+    request: AgentTemplateRequest, default: str = "sonnet"
 ) -> str:
-    """Get the appropriate model for a template request based on ADW state and slash command.
-
-    This function loads the ADW state to determine the model set (base or heavy)
-    and returns the appropriate model for the slash command.
+    """Get the model for a template request based on its slash command.
 
     Args:
-        request: The template request containing the slash command and adw_id
+        request: The template request containing the slash command
         default: Default model if not found in mapping
 
     Returns:
         Model name to use (e.g., "sonnet" or "opus")
     """
-    # Import here to avoid circular imports
-    from .state import ADWState
-
-    # Load state to get model_set
-    model_set: ModelSet = "base"  # Default model set
-    state = ADWState.load(request.adw_id)
-    if state:
-        model_set = state.get("model_set", "base")
-
-    # Get the model configuration for the command
-    command_config = SLASH_COMMAND_MODEL_MAP.get(request.slash_command)
-
-    if command_config:
-        # Get the model for the specified model set, defaulting to base if not found
-        return command_config.get(model_set, command_config.get("base", default))
-
-    return default
+    return SLASH_COMMAND_MODEL_MAP.get(request.slash_command, default)
 
 
 def truncate_output(
@@ -544,9 +524,8 @@ def prompt_claude_code(request: AgentPromptRequest) -> AgentPromptResponse:
 def execute_template(request: AgentTemplateRequest) -> AgentPromptResponse:
     """Execute a Claude Code template with slash command and arguments.
 
-    This function automatically selects the appropriate model based on:
-    1. The slash command being executed
-    2. The model_set stored in the ADW state (base or heavy)
+    This function automatically selects the model configured for the
+    slash command in SLASH_COMMAND_MODEL_MAP.
 
     Example:
         request = AgentTemplateRequest(
@@ -555,8 +534,7 @@ def execute_template(request: AgentTemplateRequest) -> AgentPromptResponse:
             args=["plan.md"],
             adw_id="abc12345"
         )
-        # If state has model_set="heavy", this will use "opus"
-        # If state has model_set="base" or missing, this will use "sonnet"
+        # Uses the model configured for "/implement" in SLASH_COMMAND_MODEL_MAP
         response = execute_template(request)
     """
     # Get the appropriate model for this request

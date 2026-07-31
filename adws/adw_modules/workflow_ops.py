@@ -32,6 +32,7 @@ AVAILABLE_ADW_WORKFLOWS = [
     # Isolated workflows (all workflows are now iso-based)
     "adw_plan_iso",
     "adw_patch_iso",
+    "adw_patch_zte_iso",  # Patch Zero Touch Execution (uppercase-ZTE intent is enforced by the classifier prompt)
     "adw_build_iso",
     "adw_test_iso",
     "adw_review_iso",
@@ -65,6 +66,34 @@ def canonicalize_workflow_name(name: Optional[str]) -> Optional[str]:
     return _WORKFLOW_CANONICAL_BY_LOWER.get(name.strip().lower())
 
 
+# Explicit uppercase-ZTE markers -> the ZTE workflow they must launch.
+# Uppercase "ZTE" is the required safety signal (see classify_adw.md); a
+# lowercase "zte" request intentionally stays on the non-ZTE workflow.
+_EXPLICIT_ZTE_MARKERS = {
+    "adw_patch_ZTE": "adw_patch_zte_iso",
+    "adw_sdlc_ZTE": "adw_sdlc_zte_iso",
+}
+
+
+def apply_explicit_zte_override(
+    text: str, canonical_command: Optional[str]
+) -> Optional[str]:
+    """Deterministically honor an explicit uppercase-ZTE workflow request.
+
+    The LLM classifier is instructed to be cautious about ZTE workflows and
+    can downgrade an explicit request (e.g. "/adw_patch_ZTE_iso") to the
+    non-ZTE workflow. If the raw text explicitly names a ZTE workflow with
+    "ZTE" uppercased, override a missing or downgraded classification with
+    the ZTE workflow. Any other classification is left untouched.
+    """
+    for marker, zte_workflow in _EXPLICIT_ZTE_MARKERS.items():
+        if marker in (text or ""):
+            downgraded = zte_workflow.replace("_zte", "")
+            if canonical_command in (None, downgraded):
+                return zte_workflow
+    return canonical_command
+
+
 def format_issue_message(
     adw_id: str, agent_name: str, message: str, session_id: Optional[str] = None
 ) -> str:
@@ -76,8 +105,8 @@ def format_issue_message(
 
 
 def extract_adw_info(text: str, temp_adw_id: str) -> ADWExtractionResult:
-    """Extract ADW workflow, ID, and model_set from text using classify_adw agent.
-    Returns ADWExtractionResult with workflow_command, adw_id, and model_set."""
+    """Extract ADW workflow and ID from text using classify_adw agent.
+    Returns ADWExtractionResult with workflow_command and adw_id."""
 
     # Use classify_adw to extract structured info
     # max_turns=1 prevents the classifier from exploring the codebase
@@ -103,17 +132,18 @@ def extract_adw_info(text: str, temp_adw_id: str) -> ADWExtractionResult:
                 "/", ""
             )  # Remove slash
             adw_id = data.get("adw_id")
-            model_set = data.get("model_set", "base")  # Default to "base"
 
             # Validate command case-insensitively; canonical names are lowercase
             # and match the script filenames on disk
             # (e.g. classifier output "adw_sdlc_ZTE_iso" -> "adw_sdlc_zte_iso")
             canonical_command = canonicalize_workflow_name(adw_command)
+            # Deterministic guard: an explicit uppercase-ZTE request in the
+            # raw text must never be downgraded to the non-ZTE workflow.
+            canonical_command = apply_explicit_zte_override(text, canonical_command)
             if canonical_command:
                 return ADWExtractionResult(
                     workflow_command=canonical_command,
                     adw_id=adw_id,
-                    model_set=model_set
                 )
 
             return ADWExtractionResult()  # Empty result

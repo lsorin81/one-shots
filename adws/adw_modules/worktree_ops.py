@@ -4,7 +4,9 @@ Provides utilities for creating and managing git worktrees under trees/<adw_id>/
 and allocating unique dev server ports for each isolated instance.
 """
 
+import json
 import os
+import shutil
 import subprocess
 import logging
 import socket
@@ -149,16 +151,21 @@ def remove_worktree(adw_id: str, logger: logging.Logger) -> Tuple[bool, Optional
 
 
 def setup_worktree_environment(worktree_path: str, dev_server_port: int, logger: logging.Logger) -> None:
-    """Set up worktree environment by creating .ports.env file.
+    """Set up worktree environment: .ports.env, .env, and MCP config files.
 
-    The actual environment setup (copying .env files, installing dependencies) is handled
-    by the install_worktree.md command which runs inside the worktree.
+    Copying .env and MCP configs must happen here (not in the install_worktree
+    agent) because agent shell commands are sandboxed to the worktree cwd and
+    get blocked when they read files from the parent repo.
 
     Args:
         worktree_path: Path to the worktree
         dev_server_port: Dev server port number
         logger: Logger instance
     """
+    project_root = os.path.dirname(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    )
+
     # Create .ports.env file with port configuration
     ports_env_path = os.path.join(worktree_path, ".ports.env")
 
@@ -166,6 +173,55 @@ def setup_worktree_environment(worktree_path: str, dev_server_port: int, logger:
         f.write(f"DEV_SERVER_PORT={dev_server_port}\n")
 
     logger.info(f"Created .ports.env with Dev Server Port: {dev_server_port}")
+
+    # Copy parent .env into the worktree and append the port config
+    parent_env = os.path.join(project_root, ".env")
+    worktree_env = os.path.join(worktree_path, ".env")
+    if os.path.exists(parent_env):
+        shutil.copyfile(parent_env, worktree_env)
+        with open(worktree_env, "a") as f:
+            f.write(f"\nDEV_SERVER_PORT={dev_server_port}\n")
+        logger.info("Copied parent .env into worktree with port override")
+    else:
+        logger.warning(f"Parent .env not found at {parent_env}; worktree has no .env")
+
+    # Write MCP config pointing at a worktree-local playwright config
+    playwright_config_src = os.path.join(
+        project_root, "playwright-mcp-config.json.sample"
+    )
+    playwright_config_dst = os.path.join(worktree_path, "playwright-mcp-config.json")
+    if os.path.exists(playwright_config_src):
+        with open(playwright_config_src) as f:
+            playwright_config = json.load(f)
+        videos_dir = os.path.join(worktree_path, "videos")
+        os.makedirs(videos_dir, exist_ok=True)
+        record_video = (
+            playwright_config.get("browser", {})
+            .get("contextOptions", {})
+            .get("recordVideo")
+        )
+        if record_video is not None:
+            record_video["dir"] = videos_dir
+        with open(playwright_config_dst, "w") as f:
+            json.dump(playwright_config, f, indent=2)
+        logger.info("Created worktree playwright-mcp-config.json")
+
+    mcp_config = {
+        "mcpServers": {
+            "playwright": {
+                "command": "npx",
+                "args": [
+                    "@playwright/mcp@latest",
+                    "--isolated",
+                    "--config",
+                    playwright_config_dst,
+                ],
+            }
+        }
+    }
+    with open(os.path.join(worktree_path, ".mcp.json"), "w") as f:
+        json.dump(mcp_config, f, indent=2)
+    logger.info("Created worktree .mcp.json")
 
 
 # Port management functions

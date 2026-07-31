@@ -335,6 +335,20 @@ uv run adw_sdlc_zte_iso.py <issue-number> [adw-id] [--skip-e2e] [--skip-resoluti
 - Code merged to main branch
 - Production deployment
 
+#### adw_patch_zte_iso.py - Patch Zero Touch Execution
+Patch workflow with automatic shipping - for small changes that don't need test/review verification.
+
+**Usage:**
+```bash
+uv run adw_patch_zte_iso.py <issue-number> [adw-id]
+```
+
+**Phases:**
+1. **Patch**: Creates worktree, plans and implements the patch, commits, opens PR
+2. **Ship**: Automatically approves and merges PR
+
+**⚠️ WARNING:** This workflow will automatically merge code to main if the patch succeeds!
+
 ### Automation Triggers
 
 #### trigger_cron.py - Polling Monitor
@@ -639,51 +653,18 @@ Each workflow run gets a unique 8-character ID (e.g., `a1b2c3d4`) that appears i
 
 ### Model Selection
 
-ADW supports dynamic model selection based on workflow complexity. Users can specify whether to use a "base" model set (optimized for speed and cost) or a "heavy" model set (optimized for complex tasks).
-
-#### How to Specify Model Set
-
-Include `model_set base` or `model_set heavy` in your GitHub issue or comment:
-
-```
-Title: Add export functionality  
-Body: Please add the ability to export data to CSV.
-Include workflow: adw_plan_build_iso model_set heavy
-```
-
-If not specified, the system defaults to "base".
-
-#### Model Mapping
-
-Each slash command has a configured model for both base and heavy sets:
+Each slash command is mapped to a single model in `SLASH_COMMAND_MODEL_MAP` (`adws/adw_modules/agent.py`). There are no model sets — every command always runs with its configured model:
 
 ```python
 SLASH_COMMAND_MODEL_MAP = {
-    "/implement": {"base": "sonnet", "heavy": "opus"},
-    "/review": {"base": "sonnet", "heavy": "opus"},
-    "/classify_issue": {"base": "sonnet", "heavy": "sonnet"},
+    "/implement": "sonnet",
+    "/review": "sonnet",
+    "/classify_issue": "sonnet",
     # ... etc
 }
 ```
 
-#### Commands Using Opus in Heavy Mode
-
-The following commands switch to Opus when using the heavy model set:
-- `/implement` - Complex implementation tasks
-- `/resolve_failed_test` - Debugging test failures
-- `/resolve_failed_e2e_test` - Debugging E2E test failures
-- `/document` - Documentation generation
-- `/chore`, `/bug`, `/feature` - Issue-specific implementations
-- `/patch` - Creating patches for changes
-
-#### Model Selection Flow
-
-1. User triggers workflow with optional `model_set` parameter
-2. ADW extracts and stores model_set in state (defaults to "base")
-3. Each slash command execution:
-   - Loads state to get model_set
-   - Looks up appropriate model from SLASH_COMMAND_MODEL_MAP
-   - Executes with selected model
+To change the model for a command, edit its entry in the map (e.g. `"/implement": "opus"`).
 
 #### Testing Model Selection
 
@@ -692,10 +673,9 @@ python adws/adw_tests/test_model_selection.py
 ```
 
 This verifies:
-- All commands have both base and heavy mappings
+- All commands have a model mapping
 - Model selection logic works correctly
-- State persistence includes model_set
-- Default behavior when no state exists
+- Default behavior for unmapped commands
 
 ### Modular Architecture
 The system uses a modular architecture optimized for isolated execution:

@@ -21,13 +21,11 @@ class RetryCode(str, Enum):
 # These should align with your custom slash commands in .claude/commands that you want to run
 IssueClassSlashCommand = Literal["/chore", "/bug", "/feature", "/patch"]
 
-# Model set types for ADW workflows
-ModelSet = Literal["base", "heavy"]
-
 # ADW workflow types (all isolated now)
 ADWWorkflow = Literal[
     "adw_plan_iso",  # Planning only
     "adw_patch_iso",  # Direct patch from issue
+    "adw_patch_zte_iso",  # Patch + auto-ship (Zero Touch)
     "adw_build_iso",  # Building only (dependent workflow)
     "adw_test_iso",  # Testing only (dependent workflow)
     "adw_review_iso",  # Review only (dependent workflow)
@@ -152,7 +150,7 @@ class AgentPromptRequest(BaseModel):
     prompt: str
     adw_id: str
     agent_name: str = "ops"
-    model: Literal["sonnet", "opus"] = "opus"
+    model: Literal["sonnet", "opus", "fable"] = "sonnet"
     dangerously_skip_permissions: bool = False
     output_file: str
     working_dir: Optional[str] = None
@@ -175,7 +173,7 @@ class AgentTemplateRequest(BaseModel):
     slash_command: SlashCommand
     args: List[str]
     adw_id: str
-    model: Literal["sonnet", "opus"] = "opus"
+    model: Literal["sonnet", "opus", "fable"] = "sonnet"
     working_dir: Optional[str] = None
     max_turns: Optional[int] = None
 
@@ -239,7 +237,6 @@ class ADWStateData(BaseModel):
     worktree_path: Optional[str] = None
     backend_port: Optional[int] = None
     frontend_port: Optional[int] = None
-    model_set: Optional[ModelSet] = "base"  # Default to "base" model set
     all_adws: List[str] = Field(default_factory=list)
 
 
@@ -286,8 +283,7 @@ class ADWExtractionResult(BaseModel):
     
     workflow_command: Optional[str] = None  # e.g., "adw_plan_iso" (without slash)
     adw_id: Optional[str] = None  # 8-character ADW ID
-    model_set: Optional[ModelSet] = "base"  # Model set to use, defaults to "base"
-    
+
     @property
     def has_workflow(self) -> bool:
         """Check if a workflow command was extracted."""

@@ -4,16 +4,14 @@ Extract ADW workflow information from the text below and return a JSON response.
 
 ## Instructions
 
-- Look for ADW workflow commands in the text (e.g., `/adw_plan_iso`, `/adw_build_iso`, `/adw_test_iso`, `/adw_review_iso`, `/adw_document_iso`, `/adw_patch_iso`, `/adw_plan_build_iso`, `/adw_plan_build_test_iso`, `/adw_plan_build_test_review_iso`, `/adw_sdlc_iso`, `/adw_sdlc_ZTE_iso`, `/adw_one_shot`)
+- Look for ADW workflow commands in the text (e.g., `/adw_plan_iso`, `/adw_build_iso`, `/adw_test_iso`, `/adw_review_iso`, `/adw_document_iso`, `/adw_patch_iso`, `/adw_patch_ZTE_iso`, `/adw_plan_build_iso`, `/adw_plan_build_test_iso`, `/adw_plan_build_test_review_iso`, `/adw_sdlc_iso`, `/adw_sdlc_ZTE_iso`, `/adw_one_shot`)
 - Also recognize commands without the `_iso` suffix and automatically add it (e.g., `/adw_plan` → `/adw_plan_iso`)
 - Also recognize variations like `adw_plan_build`, `adw plan build`, `/adw plan then build`, etc. and map to the correct command
 - Look for ADW IDs (8-character alphanumeric strings, often after "adw_id:" or "ADW ID:" or similar)
-- Look for model set specification: "model_set base" or "model_set heavy" (case insensitive)
-  - Default to "base" if no model_set is specified
-  - Also recognize variations like "model set: heavy", "modelset heavy", etc.
 - Return a JSON object with the extracted information
 - If no ADW workflow is found, return empty JSON: `{}`
-- IMPORTANT: DO NOT RUN the `adw_sdlc_ZTE_iso` workflows unless `ZTE` is EXPLICITLY uppercased. This is a dangerous workflow and it needs to be absolutely clear when we're running it. If zte is not capitalized, then run the non zte version `/adw_sdlc_iso`.
+- IMPORTANT: DO NOT RUN the `adw_sdlc_ZTE_iso` or `adw_patch_ZTE_iso` workflows unless `ZTE` is EXPLICITLY uppercased. These are dangerous workflows and it needs to be absolutely clear when we're running them. If zte is not capitalized, then run the non-zte version instead (`/adw_sdlc_iso` for sdlc, `/adw_patch_iso` for patch).
+- IMPORTANT: The inverse also holds — if the text EXPLICITLY contains a ZTE command with `ZTE` uppercased (e.g. `/adw_patch_ZTE_iso` or `/adw_sdlc_ZTE_iso`), you MUST return that ZTE command. Never downgrade an explicit uppercase-ZTE request to the non-ZTE version (e.g. do not return `/adw_patch_iso` when the text says `/adw_patch_ZTE_iso`).
 
 ## Valid ADW Commands
 
@@ -24,6 +22,7 @@ Extract ADW workflow information from the text below and return a JSON response.
 - `/adw_document_iso` - Documentation only (requires adw_id)
 - `/adw_ship_iso` - Ship/approve and merge PR (requires adw_id)
 - `/adw_patch_iso` - Direct patch from issue
+- `/adw_patch_ZTE_iso` - Patch Zero Touch Execution: Direct patch from issue + auto-merge to production. Note: 'ZTE' must be capitalized. Do not run this if 'zte' is not capitalized.
 - `/adw_plan_build_iso` - Plan + Build
 - `/adw_plan_build_test_iso` - Plan + Build + Test
 - `/adw_plan_build_review_iso` - Plan + Build + Review (skips test)
@@ -39,19 +38,16 @@ Respond ONLY with a JSON object in this format:
 ```json
 {
   "adw_slash_command": "/adw_plan",
-  "adw_id": "abc12345",
-  "model_set": "base"
+  "adw_id": "abc12345"
 }
 ```
 
 Fields:
 - `adw_slash_command`: The ADW command found (include the slash)
 - `adw_id`: The 8-character ADW ID if found
-- `model_set`: The model set to use ("base" or "heavy"), defaults to "base" if not specified
 
 If only some fields are found, include only those fields.
 If nothing is found, return: `{}`
-IMPORTANT: Always include `model_set` with value "base" if no model_set is explicitly mentioned in the text.
 
 ## Text to Analyze
 

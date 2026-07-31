@@ -191,7 +191,6 @@ async def github_project_webhook(request: Request):
 
         workflow = None
         provided_adw_id = None
-        model_set = None
         trigger_reason = ""
 
         # Ignore content from ADW bot to prevent loops
@@ -206,7 +205,6 @@ async def github_project_webhook(request: Request):
             if extraction_result.has_workflow:
                 workflow = extraction_result.workflow_command
                 provided_adw_id = extraction_result.adw_id
-                model_set = extraction_result.model_set
                 trigger_reason = f"Project item moved to In Progress with {workflow} workflow"
 
         if not workflow:
@@ -242,20 +240,17 @@ async def github_project_webhook(request: Request):
         if provided_adw_id:
             state = ADWState.load(provided_adw_id)
             if state:
-                state.update(issue_number=str(issue_number), model_set=model_set)
+                state.update(issue_number=str(issue_number))
             else:
                 state = ADWState(provided_adw_id)
                 state.update(
                     adw_id=provided_adw_id,
                     issue_number=str(issue_number),
-                    model_set=model_set,
                 )
             state.save("project_webhook_trigger")
         else:
             state = ADWState(adw_id)
-            state.update(
-                adw_id=adw_id, issue_number=str(issue_number), model_set=model_set
-            )
+            state.update(adw_id=adw_id, issue_number=str(issue_number))
             state.save("project_webhook_trigger")
 
         # Set up logger
@@ -273,7 +268,6 @@ async def github_project_webhook(request: Request):
                 f"🤖 ADW Project Webhook: Task moved to **In Progress** — detected `{workflow}` workflow\n\n"
                 f"Starting workflow with ID: `{adw_id}`\n"
                 f"Workflow: `{workflow}` 🏗️\n"
-                f"Model Set: `{model_set}` ⚙️\n"
                 f"Reason: {trigger_reason}\n\n"
                 f"Logs will be available at: `agents/{adw_id}/{workflow}/`",
             )
