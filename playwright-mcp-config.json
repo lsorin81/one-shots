@@ -1,0 +1,9 @@
+{
+  "browser": {
+    "contextOptions": {
+      "recordVideo": {
+        "dir": "/home/lsorin81/Desktop/one-shots/trees/d09a1223/videos"
+      }
+    }
+  }
+}
