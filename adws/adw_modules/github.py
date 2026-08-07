@@ -469,3 +469,128 @@ def find_keyword_from_comment(keyword: str, issue: GitHubIssue) -> Optional[GitH
             return comment
     
     return None
+
+
+def fetch_project_items(owner: str, project_number: int) -> List[Dict]:
+    """Fetch all items from a GitHub Projects V2 board via paginated GraphQL.
+
+    Each returned dict has: 'id', 'createdAt', 'type', 'status' (the Status
+    field's single-select name, or None), 'title', and 'number' (issue/PR
+    number, or None for draft issues).
+
+    Tries the owner as an organization first, then falls back to a user
+    account, so it works for both namespaces. Returns an empty list (with an
+    ERROR printed to stderr) on any failure — never raises.
+    """
+    query_template = """
+    query($owner: String!, $number: Int!, $cursor: String) {
+      %s(login: $owner) {
+        projectV2(number: $number) {
+          items(first: 100, after: $cursor) {
+            pageInfo { hasNextPage endCursor }
+            nodes {
+              id
+              createdAt
+              type
+              fieldValueByName(name: "Status") {
+                ... on ProjectV2ItemFieldSingleSelectValue { name }
+              }
+              content {
+                ... on Issue { number title }
+                ... on DraftIssue { title }
+                ... on PullRequest { number title }
+              }
+            }
+          }
+        }
+      }
+    }
+    """
+
+    env = get_github_env()
+
+    for owner_type in ["organization", "user"]:
+        query = query_template % owner_type
+        items: List[Dict] = []
+        cursor: Optional[str] = None
+        failed = False
+
+        while True:
+            cmd = [
+                "gh", "api", "graphql",
+                "-f", f"query={query}",
+                "-f", f"owner={owner}",
+                "-F", f"number={project_number}",
+            ]
+            if cursor:
+                cmd += ["-f", f"cursor={cursor}"]
+
+            try:
+                result = subprocess.run(cmd, capture_output=True, text=True, env=env)
+                if result.returncode != 0:
+                    print(
+                        f"Project items query failed ({owner_type}): {result.stderr}",
+                        file=sys.stderr,
+                    )
+                    failed = True
+                    break
+
+                data = json.loads(result.stdout)
+                project = (data.get("data", {}).get(owner_type) or {}).get("projectV2")
+                if not project:
+                    failed = True
+                    break
+
+                page = project.get("items", {})
+                for node in page.get("nodes", []):
+                    content = node.get("content") or {}
+                    status_value = node.get("fieldValueByName") or {}
+                    items.append({
+                        "id": node.get("id"),
+                        "createdAt": node.get("createdAt"),
+                        "type": node.get("type"),
+                        "status": status_value.get("name"),
+                        "title": content.get("title", ""),
+                        "number": content.get("number"),
+                    })
+
+                page_info = page.get("pageInfo", {})
+                if not page_info.get("hasNextPage"):
+                    return items
+                cursor = page_info.get("endCursor")
+            except Exception as e:
+                print(f"Error fetching project items: {e}", file=sys.stderr)
+                failed = True
+                break
+
+        if not failed:
+            return items
+
+    print(
+        f"Could not fetch project {project_number} for '{owner}' as organization or user",
+        file=sys.stderr,
+    )
+    return []
+
+
+def delete_project_item(owner: str, project_number: int, item_id: str) -> bool:
+    """Delete a single item from a GitHub Projects V2 board.
+
+    For issue/PR-backed cards this removes the card only; for draft issues it
+    deletes the draft entirely. Returns True on success.
+    """
+    cmd = [
+        "gh", "project", "item-delete", str(project_number),
+        "--owner", owner,
+        "--id", item_id,
+    ]
+
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True, env=get_github_env())
+        if result.returncode != 0:
+            print(f"Failed to delete project item {item_id}: {result.stderr}", file=sys.stderr)
+            return False
+        return True
+    except Exception as e:
+        print(f"Error deleting project item {item_id}: {e}", file=sys.stderr)
+        return False
