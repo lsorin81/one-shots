@@ -375,6 +375,20 @@ def create_commit(
     # Remove the leading slash from issue_class
     issue_type = issue_class.replace("/", "")
 
+    # Skip the commit agent entirely when there is nothing to commit —
+    # otherwise it returns "nothing to commit" prose that gets logged (and
+    # potentially used) as a commit message.
+    status = subprocess.run(
+        ["git", "status", "--porcelain"],
+        capture_output=True,
+        text=True,
+        cwd=working_dir,
+    )
+    if not status.stdout.strip():
+        message = f"{agent_name}: {issue_type}: no changes to commit"
+        logger.info("Working tree is clean - skipping commit agent")
+        return message, None
+
     # Create unique committer agent name by suffixing '_committer'
     unique_agent_name = f"{agent_name}_committer"
 
@@ -397,6 +411,15 @@ def create_commit(
         return None, response.output
 
     commit_message = response.output.strip()
+
+    # The agent must return ONLY the commit message in the
+    # "<agent_name>: <issue_class>: <message>" format — anything else
+    # (multi-line prose, refusals) must not be used as a commit message.
+    if "\n" in commit_message or not commit_message.startswith(f"{agent_name}:"):
+        return None, (
+            f"Commit agent did not return a valid commit message: {commit_message!r}"
+        )
+
     logger.info(f"Created commit message: {commit_message}")
     return commit_message, None
 

@@ -399,6 +399,18 @@ def prompt_claude_code(request: AgentPromptRequest) -> AgentPromptResponse:
                 if is_error and len(result_text) > 1000:
                     result_text = truncate_output(result_text, max_length=800)
 
+                # A missing slash command (e.g. an uncommitted .claude/commands
+                # file) returns "Unknown command: /foo" with is_error=false —
+                # treat it as a failure so workflows don't continue as if the
+                # command ran.
+                if result_text.strip().startswith("Unknown command:"):
+                    return AgentPromptResponse(
+                        output=result_text,
+                        success=False,
+                        session_id=session_id,
+                        retry_code=RetryCode.NONE,
+                    )
+
                 return AgentPromptResponse(
                     output=result_text,
                     success=not is_error,
