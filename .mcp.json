@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "playwright": {
+      "command": "npx",
+      "args": [
+        "@playwright/mcp@latest",
+        "--isolated",
+        "--config",
+        "/home/lsorin81/Desktop/one-shots/trees/54d77d4c/playwright-mcp-config.json"
+      ]
+    }
+  }
+}
