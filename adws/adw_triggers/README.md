@@ -79,3 +79,38 @@ Include the ADW ID in your comment: `adw_build_iso adw-12345678`
 
 - **Webhook not received**: Check ngrok is running and the URL matches the GitHub webhook config
 - **Health check**: Hit `GET /health` to run a system diagnostic
+
+## Backlog Cleanup Trigger
+
+Deletes project items stuck in the **Backlog** column of a GitHub Projects V2 board for more than `ADW_BACKLOG_MAX_AGE_DAYS` days (measured from when the card was added to the board).
+
+Deletion removes the card from the board only — underlying issues are **not** closed or deleted. Draft cards, however, are deleted entirely.
+
+### Running
+
+```bash
+cd adws
+uv run adw_triggers/trigger_backlog_cleanup.py             # immediate cycle, then repeats on a schedule
+uv run adw_triggers/trigger_backlog_cleanup.py --once      # single cycle and exit (for a system crontab)
+uv run adw_triggers/trigger_backlog_cleanup.py --dry-run   # log what would be deleted without deleting
+```
+
+Crontab example (daily at 3am):
+
+```cron
+0 3 * * * cd <repo>/adws && uv run adw_triggers/trigger_backlog_cleanup.py --once
+```
+
+### Environment Variables
+
+```env
+ADW_BACKLOG_CLEANUP_PROJECT=1          # (Required) Projects V2 project number
+ADW_BACKLOG_CLEANUP_OWNER=lsorin81     # Org/user that owns the project (default: lsorin81)
+ADW_BACKLOG_CLEANUP_COLUMN=Backlog     # Status column to clean, case-insensitive (default: Backlog)
+ADW_BACKLOG_MAX_AGE_DAYS=7             # Delete items older than this many days (default: 7)
+ADW_BACKLOG_CLEANUP_INTERVAL_HOURS=24  # Hours between cleanup cycles (default: 24)
+```
+
+### Token Scope
+
+`GITHUB_PAT` needs the `project` scope (classic PAT `project` scope, or fine-grained "Projects" read/write) for the ProjectsV2 GraphQL queries and `gh project item-delete` to work. The script surfaces `gh` stderr on failure, so a missing scope is diagnosable from the logs.
